@@ -126,6 +126,14 @@ def launch_setup(context):
         )
 
     use_sim_time = _is_true(context, "use_sim_time")
+    actions.append(
+        make_static_tf_node(
+            name="global_to_{}".format(frame_id),
+            parent_frame="global",
+            child_frame=frame_id,
+            use_sim_time=use_sim_time,
+        )
+    )
     if frame_id != base_link:
         actions.append(
             make_static_tf_node(
