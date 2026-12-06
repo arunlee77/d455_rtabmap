@@ -168,6 +168,7 @@ def launch_setup(context):
         )
 
     if _is_true(context, "ov_enable"):
+        ov_imu_topic = "{}/imu".format(prefix)
         actions.append(
             Node(
                 package="ov_msckf",
@@ -188,7 +189,7 @@ def launch_setup(context):
                     {"try_zupt": _is_true(context, "try_zupt")},
                     {"save_total_state": _is_true(context, "save_total_state")},
                     {"cam0_rostopic": camera_topic},
-                    {"imu0_rostopic": imu_topic},
+                    {"imu0_rostopic": ov_imu_topic},
                 ],
                 remappings=[
                     ("/ov_msckf/odomimu", "/mavros/odometry"),
@@ -314,7 +315,7 @@ def generate_launch_description():
         DeclareLaunchArgument(name="imu_filter_enable", default_value="true", description="imu filter enable"),
         DeclareLaunchArgument(name="wait_imu_to_init", default_value="true", description="wait imu to init"),
         DeclareLaunchArgument(name="always_check_imu_tf", default_value="true", description="always check imu tf"),
-        DeclareLaunchArgument(name="try_zupt", default_value="false", description="try zupt"),
+        DeclareLaunchArgument(name="try_zupt", default_value="true", description="try zupt"),
     ]
 
     return LaunchDescription(launch_args + [OpaqueFunction(function=launch_setup)])
