@@ -260,6 +260,7 @@ def launch_setup(context):
                 package="rviz2",
                 executable="rviz2",
                 condition=IfCondition(LaunchConfiguration("rviz_enable")),
+                parameters=[{"use_sim_time": _is_true(context, "use_sim_time")}],
                 arguments=[
                     "-d/home/nestai/work/vio/src/d455_rtabmap/rviz/d455_simple.rviz",
                     "--ros-args",
