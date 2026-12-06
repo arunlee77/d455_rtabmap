@@ -101,6 +101,7 @@ def launch_setup(context):
                     "('sudo apt install ros-humble-realsense2-camera') or set driver_enable:=false"
                 )
             ]
+        rtabmap_enable = _is_true(context, "rtabmap_enable")
         actions.append(
             IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(os.path.join(rs_share, "launch", "rs_launch.py")),
@@ -108,7 +109,8 @@ def launch_setup(context):
                     ("camera_namespace", ""),
                     ("camera_name", "d455"),
                     ("enable_color", "true"),
-                    ("enable_depth", "false"),
+                    ("enable_depth", "true" if rtabmap_enable else "false"),
+                    ("align_depth.enable", "true" if rtabmap_enable else "false"),
                     ("enable_infra1", "false"),
                     ("enable_infra2", "false"),
                     ("enable_gyro", "true" if imu_streams else "false"),
@@ -117,6 +119,7 @@ def launch_setup(context):
                     ("accel_fps", LaunchConfiguration("accel_fps").perform(context)),
                     ("unite_imu_method", LaunchConfiguration("unite_imu_method").perform(context)),
                     ("rgb_camera.color_profile", LaunchConfiguration("color_profile").perform(context)),
+                    ("depth_module.depth_profile", LaunchConfiguration("depth_profile").perform(context)),
                     ("pointcloud.enable", "false"),
                 ],
             )
@@ -191,7 +194,7 @@ def launch_setup(context):
             ("stereo", "false"),
             ("localization", LaunchConfiguration("localization").perform(context)),
             ("rtabmap_viz", "true" if _is_true(context, "rtabmap_viz") else "false"),
-            ("rviz", "true" if _is_true(context, "rviz_enable") else "false"),
+            ("rviz", "false"),
             ("use_sim_time", LaunchConfiguration("use_sim_time").perform(context)),
             ("frame_id", frame_id),
             ("map_frame_id", LaunchConfiguration("map_frame_id").perform(context)),
