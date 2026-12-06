@@ -89,6 +89,9 @@ def launch_setup(context):
     imu_streams = use_imu or imu_filter_enable
     camera_topic = "{}/color/image_raw".format(prefix)
 
+    rtabmap_enable = _is_true(context, "rtabmap_enable")
+    ov_enable = _is_true(context, "ov_enable")
+
     actions = []
 
     if _is_true(context, "driver_enable"):
@@ -125,8 +128,6 @@ def launch_setup(context):
         )
 
     use_sim_time = _is_true(context, "use_sim_time")
-    rtabmap_enable = _is_true(context, "rtabmap_enable")
-    ov_enable = _is_true(context, "ov_enable")
     if ov_enable and not rtabmap_enable:
         actions.append(
             make_static_tf_node(
