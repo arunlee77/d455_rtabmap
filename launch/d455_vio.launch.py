@@ -1,3 +1,4 @@
+import math
 import os
 
 from ament_index_python.packages import get_package_share_directory
@@ -18,6 +19,37 @@ def _topic_prefix(camera_namespace, camera_name):
     return "/" + "/".join(parts)
 
 
+def euler_to_quaternion(roll, pitch, yaw):
+    cr = math.cos(roll * 0.5)
+    sr = math.sin(roll * 0.5)
+    cp = math.cos(pitch * 0.5)
+    sp = math.sin(pitch * 0.5)
+    cy = math.cos(yaw * 0.5)
+    sy = math.sin(yaw * 0.5)
+    qx = sr * cp * cy - cr * sp * sy
+    qy = cr * sp * cy + sr * cp * sy
+    qz = cr * cp * sy - sr * sp * cy
+    qw = cr * cp * cy + sr * sp * sy
+    return qx, qy, qz, qw
+
+
+def make_static_tf_node(name, parent_frame, child_frame, use_sim_time=False):
+    qx, qy, qz, qw = euler_to_quaternion(0.0, 0.0, 0.0)
+    return Node(
+        package="tf2_ros",
+        executable="static_transform_publisher",
+        name=name,
+        output="screen",
+        parameters=[{"use_sim_time": use_sim_time}],
+        arguments=[
+            "--x", "0.0", "--y", "0.0", "--z", "0.0",
+            "--qx", str(qx), "--qy", str(qy), "--qz", str(qz), "--qw", str(qw),
+            "--frame-id", parent_frame,
+            "--child-frame-id", child_frame,
+        ],
+    )
+
+
 def launch_setup(context):
     camera_namespace = LaunchConfiguration("camera_namespace").perform(context)
     camera_stream = LaunchConfiguration("camera_stream").perform(context).strip().lower()
@@ -26,6 +58,7 @@ def launch_setup(context):
     frame_id = LaunchConfiguration("frame_id").perform(context).strip()
     if not frame_id:
         frame_id = "d455"
+    base_link = "d455_link"
 
     database_path = LaunchConfiguration("database_path").perform(context).strip()
     if not database_path:
@@ -86,6 +119,17 @@ def launch_setup(context):
                     ("rgb_camera.color_profile", LaunchConfiguration("color_profile").perform(context)),
                     ("pointcloud.enable", "false"),
                 ],
+            )
+        )
+
+    use_sim_time = _is_true(context, "use_sim_time")
+    if frame_id != base_link:
+        actions.append(
+            make_static_tf_node(
+                name="{}_to_{}".format(frame_id, base_link),
+                parent_frame=frame_id,
+                child_frame=base_link,
+                use_sim_time=use_sim_time,
             )
         )
 
