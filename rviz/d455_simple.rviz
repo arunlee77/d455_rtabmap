@@ -57,7 +57,7 @@ Visualization Manager:
       Name: OpenVINS Odometry
       Enabled: true
       Topic:
-        Value: /ov_msckf/odomimu
+        Value: /mavros/odometry
         Depth: 5
         Durability Policy: Volatile
         History Policy: Keep Last

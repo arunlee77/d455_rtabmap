@@ -101,7 +101,6 @@ def launch_setup(context):
                     "('sudo apt install ros-humble-realsense2-camera') or set driver_enable:=false"
                 )
             ]
-        rtabmap_enable = _is_true(context, "rtabmap_enable")
         actions.append(
             IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(os.path.join(rs_share, "launch", "rs_launch.py")),
@@ -126,14 +125,17 @@ def launch_setup(context):
         )
 
     use_sim_time = _is_true(context, "use_sim_time")
-    actions.append(
-        make_static_tf_node(
-            name="global_to_{}".format(frame_id),
-            parent_frame="global",
-            child_frame=frame_id,
-            use_sim_time=use_sim_time,
+    rtabmap_enable = _is_true(context, "rtabmap_enable")
+    ov_enable = _is_true(context, "ov_enable")
+    if ov_enable and not rtabmap_enable:
+        actions.append(
+            make_static_tf_node(
+                name="global_to_{}".format(frame_id),
+                parent_frame="global",
+                child_frame=frame_id,
+                use_sim_time=use_sim_time,
+            )
         )
-    )
     if frame_id != base_link:
         actions.append(
             make_static_tf_node(
@@ -198,7 +200,7 @@ def launch_setup(context):
             )
         )
 
-    if _is_true(context, "rtabmap_enable"):
+    if rtabmap_enable:
         rtabmap_launch_arguments = [
             ("stereo", "false"),
             ("localization", LaunchConfiguration("localization").perform(context)),
@@ -206,7 +208,11 @@ def launch_setup(context):
             ("rviz", "false"),
             ("use_sim_time", LaunchConfiguration("use_sim_time").perform(context)),
             ("frame_id", frame_id),
+            ("odom_frame_id", "global"),
             ("map_frame_id", LaunchConfiguration("map_frame_id").perform(context)),
+            ("visual_odometry", "false" if ov_enable else "true"),
+            ("icp_odometry", "false"),
+            ("odom_topic", "/mavros/odometry" if ov_enable else "odom"),
             ("database_path", database_path),
             ("cfg", LaunchConfiguration("rtabmap_config").perform(context)),
             ("rgb_topic", camera_topic),
@@ -220,7 +226,7 @@ def launch_setup(context):
             ("topic_queue_size", LaunchConfiguration("topic_queue_size").perform(context)),
             ("qos", LaunchConfiguration("qos").perform(context)),
             ("odom_sensor_sync", LaunchConfiguration("odom_sensor_sync").perform(context)),
-            ("publish_tf_odom", "true"),
+            ("publish_tf_odom", "false" if ov_enable else "true"),
             ("publish_tf_map", "true"),
             ("rtabmap_args", rtabmap_args),
             ("odom_args", LaunchConfiguration("odom_args").perform(context)),
