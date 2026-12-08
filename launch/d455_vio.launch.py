@@ -186,7 +186,7 @@ def launch_setup(context):
                     {"use_stereo": False},
                     {"calib_cam_extrinsics": False},
                     {"calib_cam_intrinsics": False},
-                    {"calib_cam_timeoffset": False},
+                    {"calib_cam_timeoffset": _is_true(context, "calib_cam_timeoffset")},
                     {"calib_imu_intrinsics": False},
                     {"calib_imu_g_sensitivity": False},
                     {"try_zupt": _is_true(context, "try_zupt")},
@@ -324,6 +324,7 @@ def generate_launch_description():
         DeclareLaunchArgument(name="wait_imu_to_init", default_value="true", description="wait imu to init"),
         DeclareLaunchArgument(name="always_check_imu_tf", default_value="true", description="always check imu tf"),
         DeclareLaunchArgument(name="try_zupt", default_value="true", description="try zupt"),
+        DeclareLaunchArgument(name="calib_cam_timeoffset", default_value="false", description="estimate camera-IMU time offset online"),
     ]
 
     return LaunchDescription(launch_args + [OpaqueFunction(function=launch_setup)])
