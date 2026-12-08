@@ -877,26 +877,86 @@ docs/                       *.dox (getting started, propagation, FEJ, update, ev
          rangefinder (`EKF2_RNG_CTRL`) for height.
 
 ## D455 VIO (run)
+All commands run on the target machine from `~/work/vio` after `source install/setup.bash`.
+Validated config: `CFG=$HOME/work/vio/src/open_vins/config/rs_d455_factory/estimator_config.yaml`.
+
+### Build (provide only — do not run from the agent)
 ```bash
-# Full stack (driver + IMU filter + OpenVINS + RTAB-Map + RViz). OpenVINS odom -> /mavros/odometry
-# (NOTE: /mavros/odometry is not a MAVROS input; see Phase5. Validated VIO run: add try_zupt:=true
-#  config_path:=$HOME/work/vio/src/open_vins/config/rs_d455_factory/estimator_config.yaml)
-ros2 launch d455_rtabmap d455_vio.launch.py driver_enable:=true imu_filter_enable:=true \
-  ov_enable:=true rtabmap_enable:=true rviz_enable:=true frame_id:=d455 use_imu:=true
-# Headless
-ros2 launch d455_rtabmap d455_vio.launch.py driver_enable:=true imu_filter_enable:=true \
-  ov_enable:=true rtabmap_enable:=true rviz_enable:=false frame_id:=d455 use_imu:=true
-
-# OpenVINS only (D455)
-ros2 launch ov_msckf d455.launch.py rviz_enable:=true
-ros2 launch ov_msckf d455.launch.py rviz_enable:=false
-
-# RTAB-Map only (D455)
-ros2 launch d455_rtabmap d455_rtabmap.launch.py frame_id:=d455 use_imu:=true \
-  imu_filter_enable:=true rviz_enable:=true
-ros2 launch d455_rtabmap d455_rtabmap.launch.py frame_id:=d455 use_imu:=true \
-  imu_filter_enable:=true rviz_enable:=false   # add delete_db:=true to reset map
+cd ~/work/vio
+find src/d455_rtabmap src/open_vins/ov_msckf/launch -name __pycache__ -exec rm -rf {} +
+colcon build --symlink-install --packages-select ov_msckf d455_rtabmap
+source install/setup.bash
+CFG=$HOME/work/vio/src/open_vins/config/rs_d455_factory/estimator_config.yaml
 ```
 
-Logs: `> /tmp/d455_vio.log 2>&1`; inspect with `ros2 topic list`, `ros2 topic hz /mavros/odometry`.
-     
+### VIO (validated, Phase4) — hold the camera still ~3 s at start
+```bash
+# OpenVINS only (driver + OpenVINS), DEBUG log for analysis
+ros2 launch d455_rtabmap d455_vio.launch.py ov_enable:=true rtabmap_enable:=false try_zupt:=true \
+  config_path:=$CFG verbosity:=DEBUG 2>&1 | tee ov_run.log
+# Same via the ov_msckf launch
+ros2 launch ov_msckf d455.launch.py config_path:=$CFG try_zupt:=true rviz_enable:=true
+
+# Full stack: OpenVINS odom + RTAB-Map + RViz
+ros2 launch d455_rtabmap d455_vio.launch.py ov_enable:=true rtabmap_enable:=true try_zupt:=true \
+  config_path:=$CFG rviz_enable:=true
+# Headless (add delete_db:=true to reset the RTAB-Map database)
+ros2 launch d455_rtabmap d455_vio.launch.py ov_enable:=true rtabmap_enable:=true try_zupt:=true \
+  config_path:=$CFG rviz_enable:=false > /tmp/d455_vio.log 2>&1
+
+# RTAB-Map only (its own visual odometry, no OpenVINS)
+ros2 launch d455_rtabmap d455_rtabmap.launch.py frame_id:=d455 use_imu:=true \
+  imu_filter_enable:=true rviz_enable:=true
+```
+Note: OpenVINS odom is currently remapped to `/mavros/odometry` (RTAB-Map consumes it). This is
+**not** a MAVROS input — PX4 receives nothing until the Phase5 bridge exists.
+
+### Recalibrate the camera–IMU time offset (after FW/driver/resolution change)
+```bash
+ros2 launch d455_rtabmap d455_vio.launch.py ov_enable:=true rtabmap_enable:=false try_zupt:=true \
+  calib_cam_timeoffset:=true config_path:=$CFG verbosity:=DEBUG 2>&1 | tee ov_dt.log
+# move slowly with rotation 20–30 s, then:
+grep "camera-imu timeoffset" ov_dt.log | tail -5     # write the settled value to
+                                                    # rs_d455_factory/kalibr_imucam_chain.yaml timeshift_cam_imu
+```
+
+### Log checks (run against any `ov_*.log`)
+```bash
+L=ov_run.log; s(){ sed 's/\x1b\[[0-9;]*m//g' $L; }
+s | grep -m1 zero_velocity_update                        # must be 1
+s | grep -m1 calib_camimu_dt                             # -0.0087
+s | grep chi2_multipler | sort | uniq -c                 # gate values actually loaded
+echo "ZUPT acc $(s|grep -c 'ZUPT.*accepted') rej $(s|grep -c 'ZUPT.*reject')"
+s | grep -o "MSCKF update ([0-9]* feats)" | sort | uniq -c | sort -rn | head
+s | grep -o "SLAM update ([0-9]* feats)"  | grep -o "[0-9]*" | awk '{t+=$1;n++} END{print "SLAM mean",t/n}'
+s | grep p_IinG | tail -1; s | grep "bg = " | tail -1    # end position (back near 0?) and biases
+```
+
+### Runtime checks
+```bash
+ros2 node list
+ros2 param get /ov_msckf/run_subscribe_msckf try_zupt     # True
+ros2 topic hz /d455/color/image_raw ; ros2 topic hz /d455/imu
+ros2 topic hz /mavros/odometry                            # OpenVINS odom (current remap)
+ros2 run tf2_ros tf2_echo d455_color_optical_frame d455_imu_optical_frame   # source of T_cam_imu
+```
+
+### PX4 + MAVROS (Phase5)
+```bash
+# Step A — inspect existing MAVROS/PX4 (see Phase5 for the full checklist)
+ros2 launch mavros px4.launch fcu_url:=/dev/ttyACM0:57600       # or serial:///dev/ttyTHS1:921600
+ros2 topic echo /mavros/state --once                             # connected: true
+ros2 topic echo /mavros/timesync_status --once
+ros2 topic list | grep -E "odometry|vision_pose|local_position"
+ros2 param dump /mavros/odometry
+ros2 param get /mavros/param EKF2_EV_CTRL
+
+# Step B/C — PLANNED, after the bridge/mount args are created (args/names may change on implementation)
+ros2 launch d455_rtabmap d455_vio.launch.py ov_enable:=true rtabmap_enable:=true try_zupt:=true \
+  config_path:=$CFG mount:=forward mount_xyz:="0.10 0.0 0.0" \
+  mavros_enable:=true fcu_url:=/dev/ttyACM0:57600
+ros2 run tf2_ros tf2_echo base_link d455_imu_optical_frame       # matches the mount
+ros2 topic hz /mavros/odometry/out                               # ~30 Hz to PX4
+ros2 topic echo /mavros/local_position/pose                      # follows hand motion (EKF2 fusing)
+# downward mount: same command with mount:=down
+```
